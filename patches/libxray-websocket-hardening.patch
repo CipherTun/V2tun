@@ -1,0 +1,419 @@
+diff --git a/payloadengine/websocket.go b/payloadengine/websocket.go
+index 95f9e56..fcaf258 100644
+--- a/payloadengine/websocket.go
++++ b/payloadengine/websocket.go
+@@ -2,6 +2,7 @@ package payloadengine
+ 
+ import (
+ 	"bufio"
++	"crypto/rand"
+ 	"encoding/binary"
+ 	"errors"
+ 	"io"
+@@ -58,6 +59,15 @@ func (c *webSocketConn) Close() error {
+ 	return c.Conn.Close()
+ }
+ 
++func (c *webSocketConn) writeControl(opcode byte, data []byte) error {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.closed {
++		return net.ErrClosed
++	}
++	return writeControl(c.Conn, opcode, data)
++}
++
+ func (c *webSocketConn) nextMessage() error {
+ 	var message []byte
+ 	messageOpcode := byte(0)
+@@ -72,6 +82,9 @@ func (c *webSocketConn) nextMessage() error {
+ 		}
+ 		fin := first&0x80 != 0
+ 		opcode := first & 0x0f
++		if first&0x70 != 0 {
++			return errors.New("unsupported WebSocket extension bits")
++		}
+ 		length, err := readLength(c.in, second&0x7f)
+ 		if err != nil {
+ 			return err
+@@ -95,15 +108,15 @@ func (c *webSocketConn) nextMessage() error {
+ 		}
+ 		if masked {
+ 			for i := range data {
+-				data[i] ^= mask[i%4]
++				data[i] ^= mask[i%len(mask)]
+ 			}
+ 		}
+ 		switch opcode {
+ 		case 0x8:
+-			_ = writeFrame(c.Conn, 0x88, data[:min(len(data), 125)])
++			_ = c.writeControl(0x8, data[:min(len(data), 125)])
+ 			return errors.New("WebSocket closed by peer")
+ 		case 0x9:
+-			if err := writeControl(c.Conn, 0xA, data); err != nil {
++			if err := c.writeControl(0xA, data); err != nil {
+ 				return err
+ 			}
+ 			continue
+@@ -121,6 +134,9 @@ func (c *webSocketConn) nextMessage() error {
+ 		default:
+ 			return errors.New("unsupported WebSocket opcode")
+ 		}
++		if len(message)+len(data) > maxFrameBytes {
++			return errors.New("WebSocket message is too large")
++		}
+ 		message = append(message, data...)
+ 		if fin {
+ 			c.frame, c.offset = message, 0
+@@ -154,27 +170,57 @@ func writeControl(conn net.Conn, opcode byte, data []byte) error {
+ 	}
+ 	return writeFrame(conn, 0x80|opcode, data)
+ }
++
+ func writeFrame(conn net.Conn, first byte, data []byte) error {
+-	var header [10]byte
++	var header [14]byte
+ 	header[0] = first
+ 	n := 2
++	var mask [4]byte
++	if _, err := rand.Read(mask[:]); err != nil {
++		return err
++	}
+ 	if len(data) < 126 {
+-		header[1] = byte(len(data))
++		header[1] = 0x80 | byte(len(data))
+ 	} else if len(data) <= 65535 {
+-		header[1] = 126
++		header[1] = 0x80 | 126
+ 		binary.BigEndian.PutUint16(header[2:4], uint16(len(data)))
+ 		n = 4
+ 	} else {
+-		header[1] = 127
++		header[1] = 0x80 | 127
+ 		binary.BigEndian.PutUint64(header[2:10], uint64(len(data)))
+ 		n = 10
+ 	}
+-	if _, err := conn.Write(header[:n]); err != nil {
++	copy(header[n:n+len(mask)], mask[:])
++	n += len(mask)
++	if err := writeAll(conn, header[:n]); err != nil {
+ 		return err
+ 	}
+-	_, err := conn.Write(data)
+-	return err
++	masked := make([]byte, len(data))
++	for i, value := range data {
++		masked[i] = value ^ mask[i%len(mask)]
++	}
++	return writeAll(conn, masked)
+ }
++
++func writeAll(w io.Writer, data []byte) error {
++	for len(data) > 0 {
++		n, err := w.Write(data)
++		if n < 0 || n > len(data) {
++			return errors.New("invalid write count")
++		}
++		if n > 0 {
++			data = data[n:]
++		}
++		if err != nil {
++			return err
++		}
++		if n == 0 {
++			return io.ErrShortWrite
++		}
++	}
++	return nil
++}
++
+ func min(a, b int) int {
+ 	if a < b {
+ 		return a
+diff --git a/payloadengine/websocket_test.go b/payloadengine/websocket_test.go
+new file mode 100644
+index 0000000..a70512c
+--- /dev/null
++++ b/payloadengine/websocket_test.go
+@@ -0,0 +1,281 @@
++package payloadengine
++
++import (
++	"bytes"
++	"encoding/binary"
++	"errors"
++	"io"
++	"net"
++	"sort"
++	"sync"
++	"testing"
++)
++
++type websocketTestConn struct {
++	net.Conn
++	mu       sync.Mutex
++	reader   *bytes.Reader
++	written  bytes.Buffer
++	maxWrite int
++	closed   bool
++}
++
++func newWebsocketTestConn(input []byte, maxWrite int) *websocketTestConn {
++	return &websocketTestConn{reader: bytes.NewReader(input), maxWrite: maxWrite}
++}
++
++func (c *websocketTestConn) Read(p []byte) (int, error) {
++	return c.reader.Read(p)
++}
++
++func (c *websocketTestConn) Write(p []byte) (int, error) {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	if c.closed {
++		return 0, net.ErrClosed
++	}
++	if c.maxWrite > 0 && len(p) > c.maxWrite {
++		p = p[:c.maxWrite]
++	}
++	return c.written.Write(p)
++}
++
++func (c *websocketTestConn) Close() error {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	c.closed = true
++	return nil
++}
++
++func (c *websocketTestConn) output() []byte {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	return bytes.Clone(c.written.Bytes())
++}
++
++func serverFrame(first byte, masked bool, data []byte) []byte {
++	var frame []byte
++	frame = append(frame, first)
++	maskBit := byte(0)
++	if masked {
++		maskBit = 0x80
++	}
++	switch {
++	case len(data) < 126:
++		frame = append(frame, maskBit|byte(len(data)))
++	case len(data) <= 65535:
++		frame = append(frame, maskBit|126, byte(len(data)>>8), byte(len(data)))
++	default:
++		frame = append(frame, maskBit|127)
++		var length [8]byte
++		binary.BigEndian.PutUint64(length[:], uint64(len(data)))
++		frame = append(frame, length[:]...)
++	}
++	if masked {
++		mask := [4]byte{0x13, 0x27, 0x39, 0x4b}
++		frame = append(frame, mask[:]...)
++		for i, value := range data {
++			frame = append(frame, value^mask[i%len(mask)])
++		}
++	} else {
++		frame = append(frame, data...)
++	}
++	return frame
++}
++
++type parsedWebsocketFrame struct {
++	opcode byte
++	data   []byte
++}
++
++func parseClientFrames(data []byte) ([]parsedWebsocketFrame, error) {
++	var frames []parsedWebsocketFrame
++	for len(data) > 0 {
++		if len(data) < 2 {
++			return nil, io.ErrUnexpectedEOF
++		}
++		first, second := data[0], data[1]
++		data = data[2:]
++		if second&0x80 == 0 {
++			return nil, errors.New("client frame was not masked")
++		}
++		length := uint64(second & 0x7f)
++		switch length {
++		case 126:
++			if len(data) < 2 {
++				return nil, io.ErrUnexpectedEOF
++			}
++			length = uint64(binary.BigEndian.Uint16(data[:2]))
++			data = data[2:]
++		case 127:
++			if len(data) < 8 {
++				return nil, io.ErrUnexpectedEOF
++			}
++			length = binary.BigEndian.Uint64(data[:8])
++			data = data[8:]
++		}
++		if len(data) < 4 || uint64(len(data)-4) < length {
++			return nil, io.ErrUnexpectedEOF
++		}
++		mask := data[:4]
++		payload := bytes.Clone(data[4 : 4+int(length)])
++		data = data[4+int(length):]
++		for i := range payload {
++			payload[i] ^= mask[i%4]
++		}
++		frames = append(frames, parsedWebsocketFrame{opcode: first & 0x0f, data: payload})
++	}
++	return frames, nil
++}
++
++func TestWebSocketClientWriteMasksAndCompletesPartialWrites(t *testing.T) {
++	conn := newWebsocketTestConn(nil, 1)
++	ws := newWebSocketConn(conn)
++	want := []byte("short writes still produce one complete masked frame")
++	if n, err := ws.Write(want); err != nil || n != len(want) {
++		t.Fatalf("Write() = (%d, %v), want (%d, nil)", n, err, len(want))
++	}
++	frames, err := parseClientFrames(conn.output())
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(frames) != 1 || frames[0].opcode != 2 || !bytes.Equal(frames[0].data, want) {
++		t.Fatalf("decoded frames = %#v, want one binary frame carrying %q", frames, want)
++	}
++}
++
++func TestWebSocketWritesIncludingControlsAreSerialized(t *testing.T) {
++	conn := newWebsocketTestConn(nil, 2)
++	ws := newWebSocketConn(conn).(*webSocketConn)
++	const count = 8
++	var wg sync.WaitGroup
++	errCh := make(chan error, count)
++	for i := 0; i < count; i++ {
++		wg.Add(1)
++		go func(i int) {
++			defer wg.Done()
++			payload := []byte{byte(i), byte(i + 32), byte(i + 64)}
++			if i%2 == 0 {
++				_, err := ws.Write(payload)
++				errCh <- err
++				return
++			}
++			errCh <- ws.writeControl(0xA, payload)
++		}(i)
++	}
++	wg.Wait()
++	close(errCh)
++	for err := range errCh {
++		if err != nil {
++			t.Fatal(err)
++		}
++	}
++	frames, err := parseClientFrames(conn.output())
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(frames) != count {
++		t.Fatalf("got %d frames, want %d", len(frames), count)
++	}
++	got := make([]string, 0, count)
++	for _, frame := range frames {
++		got = append(got, string(frame.data))
++	}
++	sort.Strings(got)
++	want := make([]string, 0, count)
++	for i := 0; i < count; i++ {
++		want = append(want, string([]byte{byte(i), byte(i + 32), byte(i + 64)}))
++	}
++	sort.Strings(want)
++	for i := range want {
++		if got[i] != want[i] {
++			t.Fatalf("serialized payloads = %v, want %v", got, want)
++		}
++	}
++}
++
++func TestWebSocketReadAcceptsAndUnmasksMaskedServerFrame(t *testing.T) {
++	input := serverFrame(0x82, true, []byte("masked server payload"))
++	ws := newWebSocketConn(newWebsocketTestConn(input, 0))
++	got, err := io.ReadAll(ws)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if string(got) != "masked server payload" {
++		t.Fatalf("Read() = %q, want masked server payload", got)
++	}
++}
++
++func TestWebSocketFragmentedMessageSizeLimit(t *testing.T) {
++	first := bytes.Repeat([]byte{'a'}, maxFrameBytes/2)
++	second := bytes.Repeat([]byte{'b'}, maxFrameBytes/2+1)
++	input := append(serverFrame(0x02, false, first), serverFrame(0x80, false, second)...)
++	ws := newWebSocketConn(newWebsocketTestConn(input, 0))
++	if _, err := ws.Read(make([]byte, 1)); err == nil {
++		t.Fatal("Read() succeeded for a fragmented message larger than maxFrameBytes")
++	}
++}
++
++func TestWebSocketAcceptsControlFrameBetweenFragments(t *testing.T) {
++	var input []byte
++	input = append(input, serverFrame(0x02, false, []byte("left"))...)
++	input = append(input, serverFrame(0x89, false, []byte("ping"))...)
++	input = append(input, serverFrame(0x80, false, []byte("right"))...)
++	conn := newWebsocketTestConn(input, 1)
++	ws := newWebSocketConn(conn)
++	got, err := io.ReadAll(ws)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if string(got) != "leftright" {
++		t.Fatalf("Read() = %q, want leftright", got)
++	}
++	frames, err := parseClientFrames(conn.output())
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(frames) != 1 || frames[0].opcode != 0xA || string(frames[0].data) != "ping" {
++		t.Fatalf("pong frames = %#v, want one pong carrying ping", frames)
++	}
++}
++
++func TestWebSocketRejectsInvalidFrames(t *testing.T) {
++	oversizedControl := []byte{0x89, 126, 0, 126}
++	tests := []struct {
++		name  string
++		input []byte
++	}{
++		{name: "RSV bits", input: serverFrame(0xC2, false, nil)},
++		{name: "reserved opcode", input: serverFrame(0x83, false, nil)},
++		{name: "continuation without fragmented message", input: serverFrame(0x80, false, nil)},
++		{name: "fragmented control frame", input: serverFrame(0x09, false, nil)},
++		{name: "oversized control frame", input: oversizedControl},
++		{name: "nested data frame", input: append(serverFrame(0x01, false, nil), serverFrame(0x82, false, nil)...)},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			ws := newWebSocketConn(newWebsocketTestConn(tt.input, 0))
++			if _, err := ws.Read(make([]byte, 1)); err == nil {
++				t.Fatal("Read() accepted invalid frame sequence")
++			}
++		})
++	}
++}
++
++func TestWebSocketCloseWritesCompleteMaskedCloseFrame(t *testing.T) {
++	conn := newWebsocketTestConn(nil, 1)
++	ws := newWebSocketConn(conn)
++	if err := ws.Close(); err != nil {
++		t.Fatal(err)
++	}
++	frames, err := parseClientFrames(conn.output())
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(frames) != 1 || frames[0].opcode != 0x8 || len(frames[0].data) != 0 {
++		t.Fatalf("close frames = %#v, want one empty close frame", frames)
++	}
++	if _, err := ws.Write([]byte("after close")); !errors.Is(err, net.ErrClosed) {
++		t.Fatalf("Write() after Close error = %v, want net.ErrClosed", err)
++	}
++}

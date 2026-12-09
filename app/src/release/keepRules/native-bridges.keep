@@ -1,0 +1,4 @@
+# Keep JNI entry-point names stable for native libraries bundled in dependencies.
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
