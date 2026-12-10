@@ -98,6 +98,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    /**
+     * Silent save used by the Tunnel workbench while the user types. It shows no message, writes
+     * no log line and never touches a running tunnel (the workbench locks its fields while one runs).
+     */
+    fun autosaveProfile(profile: VpnProfile) {
+        if (TunnelState.state.value.isActive) return
+        runCatching { repository.upsert(profile, select = false) }
+    }
+
     fun deleteProfile(id: String) {
         val snapshot = TunnelState.state.value
         val isManagedProfile = snapshot.profileId == id ||

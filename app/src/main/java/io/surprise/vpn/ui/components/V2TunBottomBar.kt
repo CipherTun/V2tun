@@ -18,10 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,9 +38,8 @@ import androidx.compose.ui.unit.sp
 data class V2TunNavItem(val route: String, val label: String, val icon: ImageVector)
 
 val v2TunNavItems = listOf(
-    V2TunNavItem("dashboard", "Home", Icons.Rounded.Dashboard),
-    V2TunNavItem("configs", "Configs", Icons.Rounded.Dns),
-    V2TunNavItem("logs", "Logs", Icons.Rounded.Info),
+    V2TunNavItem("dashboard", "Tunnel", Icons.Rounded.Terminal),
+    V2TunNavItem("configs", "Profiles", Icons.Rounded.Dns),
     V2TunNavItem("settings", "Settings", Icons.Rounded.Settings)
 )
 
@@ -61,7 +59,9 @@ fun V2TunBottomBar(
         Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outline))
         Row(modifier = Modifier.fillMaxWidth().height(52.dp)) {
             v2TunNavItems.forEach { item ->
-                val selected = currentRoute == item.route
+                // The full log screen is reached from the Tunnel tab, so it keeps that tab highlighted.
+                val selected = currentRoute == item.route ||
+                    (item.route == "dashboard" && currentRoute == "logs")
                 val tint by animateColorAsState(
                     if (selected) scheme.primary else scheme.onSurfaceVariant,
                     tween(160), label = "navTint"
