@@ -52,10 +52,10 @@ import io.surprise.vpn.ui.components.AuroraBackground
 import io.surprise.vpn.ui.components.V2TunBottomBar
 import io.surprise.vpn.ui.configs.ConfigEditorScreen
 import io.surprise.vpn.ui.configs.ConfigsScreen
-import io.surprise.vpn.ui.dashboard.NpvDashboardScreen
 import io.surprise.vpn.ui.logs.LogsScreen
 import io.surprise.vpn.ui.settings.AppPickerScreen
 import io.surprise.vpn.ui.settings.SettingsScreen
+import io.surprise.vpn.ui.tunnel.TunnelWorkbenchScreen
 import kotlinx.coroutines.launch
 
 private val topLevelRoutes = setOf("dashboard", "configs", "logs", "settings")
@@ -166,7 +166,7 @@ fun V2TunApp(viewModel: MainViewModel) {
                     Snackbar(
                         snackbarData = data,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(6.dp),
                         containerColor = if (snackbarIsError) {
                             MaterialTheme.colorScheme.errorContainer
                         } else {
@@ -218,16 +218,15 @@ fun V2TunApp(viewModel: MainViewModel) {
                     }
                 ) {
                     composable("dashboard") {
-                        NpvDashboardScreen(
+                        TunnelWorkbenchScreen(
                             viewModel = viewModel,
-                            onSettings = { navigateTopLevel("settings") },
-                            onOpenConfigs = { navigateTopLevel("configs") },
-                            onOpenEditor = { id ->
-                                if (id == null) navController.navigate("editor")
-                                else navController.navigate("editor?profileId=${Uri.encode(id)}")
-                            },
                             onConnectRequested = ::requestConnection,
-                            onDisconnectRequested = { viewModel.stopTunnel() }
+                            onDisconnectRequested = { viewModel.stopTunnel() },
+                            onOpenLogs = { navigateTopLevel("logs") },
+                            onOpenProfiles = { navigateTopLevel("configs") },
+                            onAdvancedEditor = { id ->
+                                navController.navigate("editor?profileId=${Uri.encode(id)}")
+                            }
                         )
                     }
                     composable("configs") {
