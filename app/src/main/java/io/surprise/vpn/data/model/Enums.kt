@@ -53,6 +53,7 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class ThemePalette(val label: String, val description: String) {
+    DARK_TUNNEL("Dark Tunnel", "Near-black canvas, hairline borders and a single tunnel-green accent"),
     CYBER_TRUST("Cyber Trust", "Electric blue with emerald protection feedback"),
     STEALTH_SPEED("Stealth & Speed", "Indigo and cyan for a futuristic performance feel"),
     MINIMALIST("Minimalist", "Deep teal with restrained coral alerts"),
@@ -64,7 +65,7 @@ enum class ThemePalette(val label: String, val description: String) {
 
     companion object {
         fun from(value: String?): ThemePalette =
-            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: CYBER_TRUST
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: DARK_TUNNEL
     }
 }
 

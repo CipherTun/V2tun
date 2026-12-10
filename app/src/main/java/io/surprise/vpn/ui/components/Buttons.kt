@@ -36,21 +36,15 @@ fun GradientButton(
     enabled: Boolean = true,
     fillWidth: Boolean = true
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(6.dp)
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .clip(shape)
-            .background(
-                if (enabled) {
-                    Brush.horizontalGradient(listOf(Aqua, Color(0xFF65E7FF), Violet))
-                } else {
-                    Brush.horizontalGradient(listOf(scheme.surfaceVariant, scheme.surfaceVariant))
-                }
-            )
+            .background(if (enabled) scheme.primary else scheme.surfaceVariant)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -58,7 +52,7 @@ fun GradientButton(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (enabled) Color(0xFF031612) else scheme.onSurfaceVariant,
+                tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(8.dp))
@@ -66,7 +60,7 @@ fun GradientButton(
         Text(
             text,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = if (enabled) Color(0xFF031612) else scheme.onSurfaceVariant
+            color = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant
         )
     }
 }
@@ -79,16 +73,16 @@ fun OutlineButton(
     icon: ImageVector? = null,
     fillWidth: Boolean = false
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(6.dp)
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .clip(shape)
-            .background(scheme.surfaceVariant.copy(alpha = 0.34f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.58f), shape)
+            .background(scheme.surface)
+            .border(1.dp, scheme.outline, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -111,18 +105,18 @@ fun SmallActionChip(
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(
                 if (active) scheme.primary.copy(alpha = 0.16f)
-                else scheme.surfaceVariant.copy(alpha = 0.35f)
+                else scheme.surface
             )
             .border(
                 1.dp,
-                if (active) scheme.primary.copy(alpha = 0.45f) else scheme.outline.copy(alpha = 0.5f),
-                RoundedCornerShape(11.dp)
+                if (active) scheme.primary.copy(alpha = 0.55f) else scheme.outline,
+                RoundedCornerShape(4.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {

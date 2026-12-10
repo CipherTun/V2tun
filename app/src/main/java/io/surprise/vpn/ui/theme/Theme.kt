@@ -23,6 +23,37 @@ private val ColorOnAqua = Color(0xFF002117)
 private val ColorOnViolet = Color(0xFF160C52)
 private val ColorOnCoral = Color(0xFF3D0716)
 
+/** Dark Tunnel: near-black canvas, hairline borders, one green accent. */
+private val TunnelDark = darkColorScheme(
+    primary = Color(0xFF3DDC97),
+    onPrimary = Color(0xFF00210F),
+    primaryContainer = Color(0xFF0F2A20),
+    onPrimaryContainer = Color(0xFFA8F5D2),
+    secondary = Color(0xFF8F7BFF),
+    onSecondary = Color(0xFF15093F),
+    secondaryContainer = Color(0xFF221C4A),
+    onSecondaryContainer = Color(0xFFD0C8FF),
+    tertiary = Color(0xFFFFC466),
+    onTertiary = Color(0xFF3A2600),
+    tertiaryContainer = Color(0xFF3A2D12),
+    onTertiaryContainer = Color(0xFFFFE2A8),
+    background = Color(0xFF060808),
+    onBackground = Color(0xFFE6ECEA),
+    surface = Color(0xFF0B0F10),
+    onSurface = Color(0xFFE6ECEA),
+    surfaceVariant = Color(0xFF121819),
+    onSurfaceVariant = Color(0xFF8A9894),
+    surfaceContainerLowest = Color(0xFF050707),
+    surfaceContainerLow = Color(0xFF090D0E),
+    surfaceContainer = Color(0xFF0C1112),
+    surfaceContainerHigh = Color(0xFF111718),
+    surfaceContainerHighest = Color(0xFF161D1F),
+    outline = Color(0xFF26343A),
+    outlineVariant = Color(0xFF182225),
+    error = Color(0xFFFF6B6B),
+    onError = Color(0xFF2B0008)
+)
+
 private val DarkColors = darkColorScheme(
     primary = Aqua,
     onPrimary = ColorOnAqua,
@@ -98,7 +129,7 @@ private fun paletteLightColors(palette: ThemePalette, custom: CustomPalette) = p
 @Composable
 fun V2TunTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
-    themePalette: ThemePalette = ThemePalette.CYBER_TRUST,
+    themePalette: ThemePalette = ThemePalette.DARK_TUNNEL,
     customPalette: CustomPalette = CustomPalette(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
@@ -114,6 +145,7 @@ fun V2TunTheme(
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
+        dark && themePalette == ThemePalette.DARK_TUNNEL -> TunnelDark
         dark -> paletteDarkColors(themePalette, customPalette)
         else -> paletteLightColors(themePalette, customPalette)
     }

@@ -1231,7 +1231,7 @@ private fun FormSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 5.dp, bottom = 16.dp)
+            .padding(top = 2.dp, bottom = 6.dp)
             .drawBehind {
                 drawLine(
                     color = dividerColor,
@@ -1240,17 +1240,11 @@ private fun FormSection(
                     strokeWidth = 1.dp.toPx()
                 )
             }
-            .padding(horizontal = 2.dp, vertical = 13.dp)
+            .padding(horizontal = 2.dp, vertical = 8.dp)
     ) {
-        Text(
-            eyebrow.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(13.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             content()
         }
     }

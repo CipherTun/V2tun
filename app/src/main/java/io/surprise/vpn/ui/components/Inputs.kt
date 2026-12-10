@@ -13,7 +13,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,7 +30,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,13 +96,13 @@ fun V2TextField(
         supportingText = supportingText?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
         keyboardOptions = keyboardOptions,
         visualTransformation = visualTransformation,
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(6.dp),
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = scheme.primary,
-            unfocusedBorderColor = scheme.outline.copy(alpha = 0.65f),
-            focusedContainerColor = scheme.surfaceVariant.copy(alpha = 0.42f),
-            unfocusedContainerColor = scheme.surfaceVariant.copy(alpha = 0.25f),
+            unfocusedBorderColor = scheme.outline,
+            focusedContainerColor = scheme.surface,
+            unfocusedContainerColor = scheme.surface,
             errorContainerColor = scheme.error.copy(alpha = 0.07f),
             cursorColor = scheme.primary
         )
@@ -130,13 +135,13 @@ fun <T> V2Dropdown(
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(6.dp),
             textStyle = MaterialTheme.typography.bodyMedium,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = scheme.primary,
-                unfocusedBorderColor = scheme.outline.copy(alpha = 0.65f),
-                focusedContainerColor = scheme.surfaceVariant.copy(alpha = 0.42f),
-                unfocusedContainerColor = scheme.surfaceVariant.copy(alpha = 0.25f)
+                unfocusedBorderColor = scheme.outline,
+                focusedContainerColor = scheme.surface,
+                unfocusedContainerColor = scheme.surface
             )
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -164,31 +169,28 @@ fun V2SegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(scheme.surfaceVariant.copy(alpha = 0.45f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(scheme.surface)
+            .border(1.dp, scheme.outline, RoundedCornerShape(6.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(
-                        if (selected) {
-                            Brush.horizontalGradient(
-                                listOf(scheme.primary.copy(alpha = 0.24f), scheme.secondary.copy(alpha = 0.18f))
-                            )
-                        } else SolidColor(Color.Transparent)
+                        if (selected) SolidColor(scheme.primary.copy(alpha = 0.16f))
+                        else SolidColor(Color.Transparent)
                     )
                     .selectable(
                         selected = selected,
                         role = Role.Tab,
                         onClick = { onSelect(index) }
                     )
-                    .padding(vertical = 9.dp),
+                    .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -233,6 +235,12 @@ fun V2SwitchRow(
     }
 }
 
+/**
+ * Numeric setting entered by typing (no slider). The name and signature are kept so existing
+ * callers still compile. Only whole numbers inside [valueRange] are committed; an out-of-range
+ * entry is outlined in the error colour and reverts to the last valid value when focus leaves.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun V2SliderRow(
     title: String,
@@ -244,21 +252,61 @@ fun V2SliderRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+    val scheme = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val low = valueRange.start.toInt()
+    val high = valueRange.endInclusive.toInt()
+    val current = value.toInt()
+    var text by remember(current) { mutableStateOf(current.toString()) }
+    var hadFocus by remember { mutableStateOf(false) }
+    val typed = text.toIntOrNull()
+    val valid = typed != null && typed in low..high
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .alpha(if (enabled) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Allowed: $low to $high",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (valid) scheme.onSurfaceVariant else scheme.error
+            )
         }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
+        BasicTextField(
+            value = text,
+            onValueChange = { raw ->
+                val digits = raw.filter(Char::isDigit).take(6)
+                text = digits
+                digits.toIntOrNull()?.takeIf { it in low..high }?.let { onValueChange(it.toFloat()) }
+            },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth()
+            singleLine = true,
+            textStyle = JsonTextStyle.copy(color = scheme.onSurface, textAlign = TextAlign.End),
+            cursorBrush = SolidColor(scheme.primary),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            modifier = Modifier
+                .width(96.dp)
+                .onFocusChanged { state ->
+                    if (hadFocus && !state.isFocused && !valid) text = current.toString()
+                    hadFocus = state.isFocused
+                },
+            decorationBox = { inner ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(scheme.surface)
+                        .border(1.dp, if (valid) scheme.outline else scheme.error, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) { inner() }
+            }
         )
     }
 }
@@ -285,10 +333,10 @@ fun JsonEditor(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(scheme.surface.copy(alpha = 0.9f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
-            .padding(16.dp)
+            .border(1.dp, scheme.outline.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            .padding(10.dp)
     ) {
         if (value.isEmpty()) {
             Text(

@@ -37,11 +37,11 @@ jobs:
       - name: Check out SSH-enabled libXray
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository }}
-          ref: 2c3c08deeb27b8c20e3fb558283b183294a9e2a0
+          repository: SurpriseKhoza/v2-tun-app
+          ref: feature/migrate-ssh-to-libxray
           path: libxray
           fetch-depth: 1
-          token: ${{ github.token }}
+          token: ${{ secrets.LIBXRAY_PAT || github.token }}
 
       - name: Apply SSH WebSocket hardening
         working-directory: libxray

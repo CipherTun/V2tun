@@ -45,124 +45,59 @@ import io.surprise.vpn.ui.theme.Violet
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Flat canvas. The old animated aurora is gone: it cost battery and added noise. */
 @Composable
 fun AuroraBackground(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val isDark = scheme.background.luminance() < 0.5f
-    val transition = rememberInfiniteTransition(label = "aurora")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(26_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(7_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breathe"
-    )
-    Box(modifier = modifier.fillMaxSize().background(scheme.background)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val min = size.minDimension
-            val alpha = if (isDark) 1f else 0.48f
-            drawRect(scheme.background)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Aqua.copy(alpha = 0.11f * alpha), Aqua.copy(alpha = 0.025f * alpha), Color.Transparent),
-                    center = Offset(w * 0.13f + sin(phase) * w * 0.06f, h * 0.08f + cos(phase * 0.7f) * h * 0.03f),
-                    radius = min * 0.9f
-                ),
-                radius = min * 0.9f,
-                center = Offset(w * 0.13f + sin(phase) * w * 0.06f, h * 0.08f + cos(phase * 0.7f) * h * 0.03f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Violet.copy(alpha = 0.10f * alpha), Violet.copy(alpha = 0.022f * alpha), Color.Transparent),
-                    center = Offset(w * 0.96f + cos(phase * 0.8f) * w * 0.04f, h * 0.38f + sin(phase) * h * 0.08f),
-                    radius = min * 0.85f * breathe
-                ),
-                radius = min * 0.85f * breathe,
-                center = Offset(w * 0.96f + cos(phase * 0.8f) * w * 0.04f, h * 0.38f + sin(phase) * h * 0.08f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Coral.copy(alpha = 0.05f * alpha), Color.Transparent),
-                    center = Offset(w * 0.45f + sin(phase * 0.6f) * w * 0.1f, h * 0.92f),
-                    radius = min * 0.7f
-                ),
-                radius = min * 0.7f,
-                center = Offset(w * 0.45f + sin(phase * 0.6f) * w * 0.1f, h * 0.92f)
-            )
-            // Sparse "signal field" dots add depth without visual noise.
-            val step = 46.dp.toPx()
-            var x = step / 2
-            while (x < w) {
-                var y = step / 2
-                while (y < h) {
-                    drawCircle(
-                        color = scheme.onBackground.copy(alpha = if (isDark) 0.028f else 0.018f),
-                        radius = 0.9.dp.toPx(),
-                        center = Offset(x, y)
-                    )
-                    y += step
-                }
-                x += step
-            }
-        }
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         content()
     }
 }
 
+private val PanelShape = RoundedCornerShape(6.dp)
+private val PanelPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+
+/**
+ * Flat bordered panel. Callers may still pass a shape and padding; they are ignored so every
+ * panel in the app shares the same tight radius and compact padding.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(16.dp),
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    shape: RoundedCornerShape = PanelShape,
+    contentPadding: PaddingValues = PanelPadding,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val base = modifier
-        .clip(shape)
-        .background(scheme.surface.copy(alpha = 0.94f))
-        .border(1.dp, scheme.outline.copy(alpha = 0.42f), shape)
+        .clip(PanelShape)
+        .background(scheme.surface)
+        .border(1.dp, scheme.outline, PanelShape)
     val clickable = if (onClick != null) base.clickable(onClick = onClick) else base
-    Column(
-        modifier = clickable.padding(contentPadding),
-        content = content
-    )
+    Column(modifier = clickable.padding(PanelPadding), content = content)
 }
 
+/** Secondary panel: same geometry, slightly raised fill, quieter border. */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SoftSurface(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(14.dp),
-    contentPadding: PaddingValues = PaddingValues(14.dp),
+    shape: RoundedCornerShape = PanelShape,
+    contentPadding: PaddingValues = PanelPadding,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val base = modifier
-        .clip(shape)
-        .background(scheme.surfaceVariant.copy(alpha = 0.48f))
-        .border(1.dp, scheme.outline.copy(alpha = 0.34f), shape)
+        .clip(PanelShape)
+        .background(scheme.surfaceVariant)
+        .border(1.dp, scheme.outlineVariant, PanelShape)
     val clickable = if (onClick != null) base.clickable(onClick = onClick) else base
-    Column(
-        modifier = clickable.padding(contentPadding),
-        content = content
-    )
+    Column(modifier = clickable.padding(PanelPadding), content = content)
 }
 
 @Composable
@@ -172,21 +107,23 @@ fun TopIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurface,
-    size: Dp = 42.dp
+    size: Dp = 36.dp
 ) {
     val scheme = MaterialTheme.colorScheme
     IconButton(
         onClick = onClick,
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(scheme.surface.copy(alpha = 0.96f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.8f), CircleShape)
+            .clip(PanelShape)
+            .background(scheme.surface)
+            .border(1.dp, scheme.outline, PanelShape)
     ) {
-        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 
+/** Section title. The eyebrow label is no longer drawn. */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SectionHeader(
     title: String,
@@ -196,27 +133,23 @@ fun SectionHeader(
     onAction: (() -> Unit)? = null
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            if (eyebrow != null) {
-                Text(
-                    eyebrow.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Text(title, style = MaterialTheme.typography.titleLarge)
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f)
+        )
         if (actionLabel != null && onAction != null) {
             Text(
                 actionLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
@@ -234,15 +167,15 @@ fun RowScope.QuickAction(
     Column(
         modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(scheme.surfaceVariant.copy(alpha = 0.38f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            .clip(PanelShape)
+            .background(scheme.surface)
+            .border(1.dp, scheme.outline, PanelShape)
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurface)
     }
 }

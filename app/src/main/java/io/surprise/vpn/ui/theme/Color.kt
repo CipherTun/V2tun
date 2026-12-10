@@ -47,6 +47,11 @@ data class PaletteVisual(
 )
 
 fun paletteVisual(palette: ThemePalette, custom: CustomPalette = CustomPalette()): PaletteVisual = when (palette) {
+    ThemePalette.DARK_TUNNEL -> PaletteVisual(
+        primary = Color(0xFF3DDC97), secondary = Color(0xFF8F7BFF), success = Color(0xFF3DDC97),
+        lightCanvas = Color(0xFFF4F7F6), darkCanvas = Color(0xFF060808),
+        lightSurface = Color(0xFFFFFFFF), darkSurface = Color(0xFF0B0F10), alert = Color(0xFFFF6B6B)
+    )
     ThemePalette.CYBER_TRUST -> PaletteVisual(
         primary = Color(0xFF2563EB), secondary = Color(0xFF10B981), success = Color(0xFF10B981),
         lightCanvas = Color(0xFFF8FAFC), darkCanvas = Color(0xFF0F172A),

@@ -209,7 +209,7 @@ private fun StatusPanel(
             .clip(RoundedCornerShape(8.dp))
             .background(scheme.surface.copy(alpha = 0.9f))
             .border(1.dp, scheme.outline.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -273,7 +273,7 @@ private fun ActiveConfigurationPanel(
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 20.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text("ACTIVE CONFIGURATION", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))

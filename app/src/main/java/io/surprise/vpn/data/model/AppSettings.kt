@@ -14,7 +14,7 @@ data class CustomPalette(
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val themePalette: ThemePalette = ThemePalette.CYBER_TRUST,
+    val themePalette: ThemePalette = ThemePalette.DARK_TUNNEL,
     val customPalette: CustomPalette = CustomPalette(),
     val dynamicColor: Boolean = false,
     val hapticsEnabled: Boolean = true,

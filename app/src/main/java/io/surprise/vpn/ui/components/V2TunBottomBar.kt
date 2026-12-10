@@ -1,12 +1,13 @@
 package io.surprise.vpn.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -50,45 +52,45 @@ fun V2TunBottomBar(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(scheme.background)
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(scheme.surface.copy(alpha = 0.98f))
-            .border(1.dp, scheme.outline.copy(alpha = 0.52f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 5.dp, vertical = 5.dp)
-            .height(58.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        v2TunNavItems.forEach { item ->
-            val selected = currentRoute == item.route
-            val progress by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "navProgress")
-            val tint by animateColorAsState(
-                if (selected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.78f),
-                tween(180), label = "navTint"
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(scheme.primary.copy(alpha = 0.13f * progress))
-                    // Tab role + selected state so screen readers announce the active tab.
-                    .selectable(
-                        selected = selected,
-                        role = Role.Tab,
-                        onClick = { onNavigate(item.route) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outline))
+        Row(modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            v2TunNavItems.forEach { item ->
+                val selected = currentRoute == item.route
+                val tint by animateColorAsState(
+                    if (selected) scheme.primary else scheme.onSurfaceVariant,
+                    tween(160), label = "navTint"
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        // Tab role + selected state so screen readers announce the active tab.
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onNavigate(item.route) }
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.34f)
+                            .height(2.dp)
+                            .background(if (selected) scheme.primary else Color.Transparent)
                     )
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Decorative: the visible label already names the tab.
-                Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.height(3.dp))
-                Text(item.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = tint)
+                    Spacer(Modifier.weight(1f))
+                    // Decorative: the visible label already names the tab.
+                    Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(item.label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = tint)
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
