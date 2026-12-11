@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
@@ -40,6 +41,7 @@ data class V2TunNavItem(val route: String, val label: String, val icon: ImageVec
 val v2TunNavItems = listOf(
     V2TunNavItem("dashboard", "Tunnel", Icons.Rounded.Terminal),
     V2TunNavItem("configs", "Profiles", Icons.Rounded.Dns),
+    V2TunNavItem("tools", "Tools", Icons.Rounded.Build),
     V2TunNavItem("settings", "Settings", Icons.Rounded.Settings)
 )
 

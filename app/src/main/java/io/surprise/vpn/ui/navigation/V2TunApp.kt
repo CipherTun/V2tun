@@ -55,10 +55,11 @@ import io.surprise.vpn.ui.configs.ConfigsScreen
 import io.surprise.vpn.ui.logs.LogsScreen
 import io.surprise.vpn.ui.settings.AppPickerScreen
 import io.surprise.vpn.ui.settings.SettingsScreen
+import io.surprise.vpn.ui.tools.ToolsScreen
 import io.surprise.vpn.ui.tunnel.TunnelWorkbenchScreen
 import kotlinx.coroutines.launch
 
-private val topLevelRoutes = setOf("dashboard", "configs", "logs", "settings")
+private val topLevelRoutes = setOf("dashboard", "configs", "tools", "logs", "settings")
 
 private fun isTabSwitch(from: String?, to: String?): Boolean =
     from in topLevelRoutes && to in topLevelRoutes
@@ -235,6 +236,9 @@ fun V2TunApp(viewModel: MainViewModel) {
                             onAdd = { navController.navigate("editor") },
                             onEdit = { id -> navController.navigate("editor?profileId=${Uri.encode(id)}") }
                         )
+                    }
+                    composable("tools") {
+                        ToolsScreen(viewModel = viewModel)
                     }
                     composable("settings") {
                         SettingsScreen(

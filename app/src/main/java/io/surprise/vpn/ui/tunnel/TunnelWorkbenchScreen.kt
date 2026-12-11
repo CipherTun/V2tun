@@ -1,16 +1,13 @@
 package io.surprise.vpn.ui.tunnel
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,8 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -37,14 +32,14 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,10 +62,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,46 +72,25 @@ import io.surprise.vpn.core.LogEntry
 import io.surprise.vpn.core.TunnelLogs
 import io.surprise.vpn.core.TunnelSnapshot
 import io.surprise.vpn.core.XrayConfigFactory
+import io.surprise.vpn.data.ShareLinkParser
 import io.surprise.vpn.data.model.ConnectionStatus
 import io.surprise.vpn.data.model.VpnProfile
 import io.surprise.vpn.data.model.VpnProtocol
 import io.surprise.vpn.ui.components.ConfirmDialog
 import io.surprise.vpn.ui.components.GradientButton
 import io.surprise.vpn.ui.components.OutlineButton
-import io.surprise.vpn.ui.components.SmallActionChip
 import io.surprise.vpn.ui.theme.JsonTextStyle
 import io.surprise.vpn.util.formatBytes
 import io.surprise.vpn.util.formatDuration
 import io.surprise.vpn.util.formatLatency
 import kotlinx.coroutines.delay
 
-private val PanelShape = RoundedCornerShape(6.dp)
-
-private val PlainText = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = KeyboardType.Text
-)
-private val PlainUri = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = KeyboardType.Uri
-)
-private val SecretText = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = KeyboardType.Password
-)
-
-private fun List<String>.has(vararg words: String): Boolean =
-    any { error -> words.any { error.contains(it, ignoreCase = true) } }
-
 /**
  * The Tunnel screen: edit the active profile, connect and watch the log without leaving the page.
  *
- * Edits autosave quietly after a short pause and are locked while a tunnel is running, so there
- * is no separate editor to open for everyday changes. Rarely used options (UDPGW port, private
- * key, raw JSON) stay in the advanced editor.
+ * Every protocol shows only its own fields (see [ProfileForm]). Edits autosave quietly after a
+ * short pause and are locked while a tunnel is running. The full editor and the raw JSON editor
+ * stay available from the overflow menu.
  */
 @Composable
 fun TunnelWorkbenchScreen(
@@ -144,6 +113,7 @@ fun TunnelWorkbenchScreen(
     var dirty by remember(selected?.id) { mutableStateOf(false) }
     var errors by remember(selected?.id) { mutableStateOf<List<String>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickProtocol by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(tunnel.connectedAt) {
@@ -191,9 +161,19 @@ fun TunnelWorkbenchScreen(
         }
     }
 
-    fun newSshProfile() {
+    fun createProfile(protocol: VpnProtocol) {
         flush()
-        viewModel.saveProfile(VpnProfile(name = "New SSH profile", protocol = VpnProtocol.SSH, port = 22))
+        viewModel.saveProfile(newProfileFor(protocol))
+    }
+
+    fun shareLink(profile: VpnProfile) {
+        val link = runCatching { ShareLinkParser.toShareLink(profile) }.getOrNull()
+        if (link.isNullOrBlank()) {
+            viewModel.notify("This profile cannot be turned into a link.", isError = true)
+        } else {
+            clipboard.setText(AnnotatedString(link))
+            viewModel.notify("Share link copied. It includes this profile's credentials.")
+        }
     }
 
     fun pasteFromClipboard() {
@@ -209,12 +189,10 @@ fun TunnelWorkbenchScreen(
             tunnel.status == ConnectionStatus.DISCONNECTING -> Unit
             else -> {
                 val current = draft ?: return
-                if (current.protocol == VpnProtocol.SSH && !current.isJsonBacked) {
-                    val result = XrayConfigFactory.validate(current, settings)
-                    if (!result.isValid) {
-                        errors = result.errors
-                        return
-                    }
+                val result = XrayConfigFactory.validate(current, settings)
+                if (!result.isValid) {
+                    errors = result.errors
+                    return
                 }
                 errors = emptyList()
                 flush()
@@ -235,10 +213,11 @@ fun TunnelWorkbenchScreen(
                 flush()
                 viewModel.selectProfile(id)
             },
-            onNew = { newSshProfile() },
+            onNew = { pickProtocol = true },
             onManage = onOpenProfiles,
             onAdvanced = { draft?.let { flush(); onAdvancedEditor(it.id) } },
             onDuplicate = { draft?.let { flush(); viewModel.duplicateProfile(it.id) } },
+            onShare = { draft?.let { flush(); shareLink(it) } },
             onPaste = { pasteFromClipboard() },
             onDelete = { confirmDelete = true }
         )
@@ -252,20 +231,22 @@ fun TunnelWorkbenchScreen(
         ) {
             val current = draft
             if (current == null) {
-                EmptyState(onNew = { newSshProfile() }, onPaste = { pasteFromClipboard() })
+                EmptyState(onNew = { pickProtocol = true }, onPaste = { pasteFromClipboard() })
             } else {
-                ModeStrip(current, locked) { change -> edit(change) }
-                if (current.protocol == VpnProtocol.SSH && !current.isJsonBacked) {
-                    SshPanel(current, locked, errors) { change -> edit(change) }
-                } else {
-                    SummaryPanel(current, onAdvanced = { onAdvancedEditor(current.id) })
-                }
-                ConnectBar(
-                    status = tunnel.status,
-                    alwaysOn = tunnel.isAlwaysOn,
-                    onClick = { connectOrDisconnect() }
+                Text(
+                    breadcrumb(current),
+                    style = JsonTextStyle.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
-                StatusLine(tunnel, now, errors)
+                ProfileForm(
+                    draft = current,
+                    locked = locked,
+                    errors = errors,
+                    onEditJson = { onAdvancedEditor(current.id) }
+                ) { change -> edit(change) }
                 LogPanel(
                     logs = logs,
                     height = logHeight,
@@ -279,6 +260,30 @@ fun TunnelWorkbenchScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
+        // Pinned footer: Connect stays reachable however long the form is.
+        if (draft != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                StatusLine(tunnel, now, errors)
+                ConnectBar(
+                    status = tunnel.status,
+                    alwaysOn = tunnel.isAlwaysOn,
+                    onClick = { connectOrDisconnect() }
+                )
+            }
+        }
+    }
+
+    if (pickProtocol) {
+        NewProfileDialog(
+            onPick = { protocol ->
+                pickProtocol = false
+                createProfile(protocol)
+            },
+            onDismiss = { pickProtocol = false }
+        )
     }
 
     val target = draft
@@ -304,6 +309,7 @@ private fun TopBar(
     onManage: () -> Unit,
     onAdvanced: () -> Unit,
     onDuplicate: () -> Unit,
+    onShare: () -> Unit,
     onPaste: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -359,7 +365,7 @@ private fun TopBar(
                         }
                     )
                 }
-                DropdownMenuItem(text = { Text("New SSH profile") }, onClick = { pickerOpen = false; onNew() })
+                DropdownMenuItem(text = { Text("New profile") }, onClick = { pickerOpen = false; onNew() })
                 DropdownMenuItem(text = { Text("Manage profiles") }, onClick = { pickerOpen = false; onManage() })
             }
         }
@@ -380,6 +386,7 @@ private fun TopBar(
                 if (profile != null) {
                     DropdownMenuItem(text = { Text("Advanced editor") }, onClick = { menuOpen = false; onAdvanced() })
                     DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menuOpen = false; onDuplicate() })
+                    DropdownMenuItem(text = { Text("Copy share link") }, onClick = { menuOpen = false; onShare() })
                 }
                 DropdownMenuItem(text = { Text("Paste from clipboard") }, onClick = { menuOpen = false; onPaste() })
                 if (profile != null) {
@@ -392,226 +399,6 @@ private fun TopBar(
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant))
-}
-
-@Composable
-private fun ModeStrip(
-    draft: VpnProfile,
-    locked: Boolean,
-    onEdit: ((VpnProfile) -> VpnProfile) -> Unit
-) {
-    val ssh = draft.protocol == VpnProtocol.SSH && !draft.isJsonBacked
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            breadcrumb(draft),
-            style = JsonTextStyle.copy(fontSize = 11.sp, lineHeight = 14.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (ssh) {
-            Row(
-                modifier = Modifier.alpha(if (locked) 0.5f else 1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SmallActionChip(
-                    text = "Payload",
-                    active = draft.sshPayloadEnabled,
-                    onClick = { if (!locked) onEdit { it.copy(sshPayloadEnabled = !it.sshPayloadEnabled) } }
-                )
-                SmallActionChip(
-                    text = "TLS",
-                    active = draft.sshTlsEnabled,
-                    onClick = { if (!locked) onEdit { it.copy(sshTlsEnabled = !it.sshTlsEnabled) } }
-                )
-                SmallActionChip(
-                    text = "Fast open",
-                    active = draft.sshTcpFastOpen,
-                    onClick = { if (!locked) onEdit { it.copy(sshTcpFastOpen = !it.sshTcpFastOpen) } }
-                )
-            }
-        }
-    }
-}
-
-private fun breadcrumb(draft: VpnProfile): String {
-    if (draft.protocol != VpnProtocol.SSH || draft.isJsonBacked) {
-        return "${draft.protocol.label} · ${draft.securityLabel}"
-    }
-    val mode = buildString {
-        append(if (draft.sshPayloadEnabled) "Payload" else "Direct")
-        if (draft.sshTlsEnabled) append(" + TLS")
-    }
-    val route = if (draft.sshPayloadEnabled && draft.sshRemoteProxy.isNotBlank()) "via proxy" else "direct to target"
-    return "SSH · $mode · $route"
-}
-
-@Composable
-private fun SshPanel(
-    draft: VpnProfile,
-    locked: Boolean,
-    errors: List<String>,
-    onEdit: ((VpnProfile) -> VpnProfile) -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    var targetText by remember(draft.id) { mutableStateOf(formatTarget(draft)) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(PanelShape)
-            .background(scheme.surface)
-            .border(1.dp, scheme.outline, PanelShape)
-    ) {
-        WbField(
-            label = "Name",
-            value = draft.name,
-            onValueChange = { value -> onEdit { it.copy(name = value) } },
-            enabled = !locked,
-            placeholder = "Profile name"
-        )
-        Hairline()
-        WbField(
-            label = "Target (host:port)",
-            value = targetText,
-            onValueChange = { value ->
-                targetText = value
-                onEdit { current ->
-                    val (host, port) = parseTarget(value, current.port)
-                    current.copy(server = host, port = port)
-                }
-            },
-            enabled = !locked,
-            placeholder = "ssh.example.net:22",
-            keyboardOptions = PlainUri,
-            isError = errors.has("server address", "port")
-        )
-        Hairline()
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            WbField(
-                label = "Username",
-                value = draft.host,
-                onValueChange = { value -> onEdit { it.copy(host = value) } },
-                modifier = Modifier.weight(1f),
-                enabled = !locked,
-                placeholder = "tunnel-user"
-            )
-            Box(Modifier.width(1.dp).fillMaxHeight().background(scheme.outlineVariant))
-            WbField(
-                label = "Password",
-                value = draft.secret,
-                onValueChange = { value -> onEdit { it.copy(secret = value) } },
-                modifier = Modifier.weight(1f),
-                enabled = !locked,
-                placeholder = "password",
-                keyboardOptions = SecretText,
-                secret = true,
-                isError = errors.has("password or private key")
-            )
-        }
-        AnimatedVisibility(visible = draft.sshPayloadEnabled) {
-            Column {
-                Hairline()
-                WbField(
-                    label = "Proxy (host:port, optional)",
-                    value = draft.sshRemoteProxy,
-                    onValueChange = { value -> onEdit { it.copy(sshRemoteProxy = value) } },
-                    enabled = !locked,
-                    placeholder = "proxy.example.net:8080",
-                    keyboardOptions = PlainUri,
-                    isError = errors.has("proxy credentials")
-                )
-            }
-        }
-        AnimatedVisibility(visible = draft.sshTlsEnabled) {
-            Column {
-                Hairline()
-                WbField(
-                    label = "SNI (blank uses the target host)",
-                    value = draft.sni,
-                    onValueChange = { value -> onEdit { it.copy(sni = value) } },
-                    enabled = !locked,
-                    placeholder = "cdn.example.com",
-                    keyboardOptions = PlainUri
-                )
-            }
-        }
-        AnimatedVisibility(visible = draft.sshPayloadEnabled) {
-            Column {
-                Hairline()
-                WbField(
-                    label = "Payload ([crlf] for line breaks, [host] is filled in)",
-                    value = draft.sshPayload,
-                    onValueChange = { value -> onEdit { it.copy(sshPayload = value) } },
-                    enabled = !locked,
-                    placeholder = "GET / HTTP/1.1[crlf]Host: [host][crlf][crlf]",
-                    mono = true,
-                    singleLine = false,
-                    minLines = 3,
-                    isError = errors.has("payload cannot")
-                )
-            }
-        }
-    }
-}
-
-private fun formatTarget(draft: VpnProfile): String = when {
-    draft.server.isBlank() -> ""
-    draft.server.contains(':') -> "[${draft.server}]:${draft.port}"
-    else -> "${draft.server}:${draft.port}"
-}
-
-/** Splits "host:port" or "[v6]:port". A missing or unreadable port keeps [fallbackPort]. */
-private fun parseTarget(text: String, fallbackPort: Int): Pair<String, Int> {
-    val value = text.trim()
-    if (value.startsWith("[")) {
-        val end = value.indexOf(']')
-        if (end > 0) {
-            val host = value.substring(1, end)
-            val port = value.substring(end + 1).removePrefix(":").toIntOrNull()
-            return host to (port ?: fallbackPort)
-        }
-    }
-    val colon = value.lastIndexOf(':')
-    if (colon > 0 && value.indexOf(':') == colon) {
-        val tail = value.substring(colon + 1)
-        val port = tail.toIntOrNull()
-        if (port != null) return value.substring(0, colon) to port
-        if (tail.isEmpty()) return value.substring(0, colon) to fallbackPort
-    }
-    return value to fallbackPort
-}
-
-@Composable
-private fun SummaryPanel(draft: VpnProfile, onAdvanced: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(PanelShape)
-                .background(scheme.surface)
-                .border(1.dp, scheme.outline, PanelShape)
-        ) {
-            ReadRow("Protocol", draft.protocol.label)
-            Hairline()
-            ReadRow("Server", draft.endpoint.ifBlank { "Not set" })
-            Hairline()
-            ReadRow("Transport", draft.securityLabel)
-        }
-        OutlineButton(text = "Edit configuration", onClick = onAdvanced, fillWidth = true)
-    }
-}
-
-@Composable
-private fun ReadRow(label: String, value: String) {
-    val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-        Text(value, style = JsonTextStyle, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 private data class BarStyle(
@@ -756,85 +543,32 @@ private fun EmptyState(onNew: () -> Unit, onPaste: () -> Unit) {
     ) {
         Text("No profile yet", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Create an SSH profile and fill in the target, account and payload right on this screen, " +
-                "or paste a vless://, vmess://, trojan:// or ss:// link.",
+            "Create a profile (SSH, VLESS, VMess, Trojan or Shadowsocks) and fill it in right on this screen, " +
+                "or paste a share link.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        GradientButton(text = "New SSH profile", onClick = onNew, icon = Icons.Rounded.Add)
+        GradientButton(text = "New profile", onClick = onNew, icon = Icons.Rounded.Add)
         OutlineButton(text = "Paste from clipboard", onClick = onPaste, fillWidth = true)
     }
 }
 
 @Composable
-private fun Hairline() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-}
-
-/** Label-over-value row: the building block of the workbench panel. */
-@Composable
-private fun WbField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    placeholder: String = "",
-    mono: Boolean = false,
-    singleLine: Boolean = true,
-    minLines: Int = 1,
-    keyboardOptions: KeyboardOptions = PlainText,
-    secret: Boolean = false,
-    isError: Boolean = false
-) {
-    val scheme = MaterialTheme.colorScheme
-    var shown by remember { mutableStateOf(false) }
-    val textStyle = (if (mono) JsonTextStyle else MaterialTheme.typography.bodyMedium).copy(color = scheme.onSurface)
-    Column(
-        modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .alpha(if (enabled) 1f else 0.55f)
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isError) scheme.error else scheme.onSurfaceVariant
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = singleLine,
-                minLines = minLines,
-                textStyle = textStyle,
-                cursorBrush = SolidColor(scheme.primary),
-                keyboardOptions = keyboardOptions,
-                visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
-                modifier = Modifier.weight(1f).padding(top = 2.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (value.isEmpty()) {
-                            Text(
-                                placeholder,
-                                style = textStyle,
-                                color = scheme.onSurfaceVariant.copy(alpha = 0.45f)
-                            )
-                        }
-                        inner()
-                    }
-                }
+private fun NewProfileDialog(onPick: (VpnProtocol) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(8.dp),
+        title = { Text("New profile", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            ChipChoice(
+                options = VpnProtocol.entries,
+                selected = null,
+                labelFor = { it?.label.orEmpty() },
+                enabled = true,
+                onSelect = { protocol -> if (protocol != null) onPick(protocol) }
             )
-            if (secret) {
-                IconButton(onClick = { shown = !shown }, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        if (shown) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (shown) "Hide password" else "Show password",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
